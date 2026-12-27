@@ -1,0 +1,6 @@
+{
+  "name": "ArusPay",
+  "description": "Payment gateway QRIS dinamis dan deposit otomatis dengan kode unik, mutasi real-time, serta webhook terverifikasi HMAC untuk bisnis digital Indonesia.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

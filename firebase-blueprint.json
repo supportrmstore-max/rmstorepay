@@ -1,0 +1,332 @@
+{
+  "entities": {
+    "Merchant": {
+      "title": "Merchant",
+      "description": "Merchant account profile, static QRIS configuration, webhook settings, and aggregate deposit counters.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "businessName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "staticQrisPayload": {
+          "type": "string",
+          "maxLength": 1024
+        },
+        "qrisMerchantName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "qrisMerchantCity": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "qrisNmid": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "uniqueCodeEnabled": {
+          "type": "boolean"
+        },
+        "defaultExpiryMinutes": {
+          "type": "integer"
+        },
+        "webhookUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "webhookSecretPreview": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "apiKeyPrefix": {
+          "type": "string",
+          "maxLength": 48
+        },
+        "apiKeyHash": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "qristaEnabled": {
+          "type": "boolean"
+        },
+        "qristaAutoMatch": {
+          "type": "boolean"
+        },
+        "qristaTokenPrefix": {
+          "type": "string",
+          "maxLength": 48
+        },
+        "qristaTokenHash": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "qristaAllowedApps": {
+          "type": "array",
+          "maxItems": 10
+        },
+        "balanceTotal": {
+          "type": "integer"
+        },
+        "paidCount": {
+          "type": "integer"
+        },
+        "totalPaidAmount": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "businessName",
+        "email",
+        "uniqueCodeEnabled",
+        "defaultExpiryMinutes",
+        "balanceTotal",
+        "paidCount",
+        "totalPaidAmount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Deposit": {
+      "title": "Deposit",
+      "description": "Automatic deposit invoice with dynamic QRIS payload, unique code, and terminal status lock.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "invoiceId": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 32,
+          "pattern": "^ARP-[0-9]{8}-[A-Z0-9]{4,8}$"
+        },
+        "externalRef": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "customerEmail": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "channel": {
+          "type": "string",
+          "enum": ["QRIS", "BCA", "MANDIRI", "BRI", "DANA"]
+        },
+        "amount": {
+          "type": "integer"
+        },
+        "uniqueCode": {
+          "type": "integer"
+        },
+        "totalAmount": {
+          "type": "integer"
+        },
+        "fee": {
+          "type": "integer"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "paid", "expired", "cancelled"]
+        },
+        "qrisDynamicPayload": {
+          "type": "string",
+          "maxLength": 1024
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "matchedMutationId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "paidAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "invoiceId",
+        "customerName",
+        "channel",
+        "amount",
+        "uniqueCode",
+        "totalAmount",
+        "fee",
+        "status",
+        "expiresAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Mutation": {
+      "title": "Mutation",
+      "description": "Incoming bank or QRIS mutation entry used for automatic deposit matching.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "source": {
+          "type": "string",
+          "enum": ["QRIS", "BCA", "MANDIRI", "BRI", "DANA"]
+        },
+        "direction": {
+          "type": "string",
+          "enum": ["CR", "DB"]
+        },
+        "amount": {
+          "type": "integer"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "matchStatus": {
+          "type": "string",
+          "enum": ["matched", "unmatched"]
+        },
+        "matchedDepositId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "matchedInvoiceId": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "source",
+        "direction",
+        "amount",
+        "description",
+        "matchStatus",
+        "createdAt"
+      ]
+    },
+    "WebhookLog": {
+      "title": "WebhookLog",
+      "description": "Delivery audit record for outgoing merchant webhook callback events.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "event": {
+          "type": "string",
+          "enum": ["deposit.paid", "deposit.expired", "webhook.test"]
+        },
+        "targetUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "invoiceId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "httpStatus": {
+          "type": "integer"
+        },
+        "responseSummary": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "delivered": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "event",
+        "targetUrl",
+        "httpStatus",
+        "responseSummary",
+        "delivered",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/merchants/{uid}": {
+      "schema": { "$ref": "#/entities/Merchant" },
+      "description": "Private merchant profile and gateway configuration, strictly owner-isolated."
+    },
+    "/merchants/{uid}/deposits/{depositId}": {
+      "schema": { "$ref": "#/entities/Deposit" },
+      "description": "Merchant deposit invoices with dynamic QRIS payload and terminal state lock."
+    },
+    "/merchants/{uid}/mutations/{mutationId}": {
+      "schema": { "$ref": "#/entities/Mutation" },
+      "description": "Incoming bank and QRIS mutation ledger for automatic unique-code matching."
+    },
+    "/merchants/{uid}/webhookLogs/{logId}": {
+      "schema": { "$ref": "#/entities/WebhookLog" },
+      "description": "Audit log of webhook callback delivery attempts."
+    }
+  }
+}

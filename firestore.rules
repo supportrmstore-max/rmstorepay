@@ -1,0 +1,318 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable security primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(uid) {
+      return isVerified() && request.auth.uid == uid;
+    }
+
+    function isOptString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptTimestamp(data, field) {
+      return !(field in data) || data[field] is timestamp;
+    }
+
+    function parentMerchantExists(uid) {
+      return exists(/databases/$(database)/documents/merchants/$(uid));
+    }
+
+    function isParentMerchantOwner(uid) {
+      return parentMerchantExists(uid) &&
+        get(/databases/$(database)/documents/merchants/$(uid)).data.ownerId == request.auth.uid;
+    }
+
+    // Entity validation blueprints
+    function isValidMerchant(data, uid) {
+      return data.keys().hasAll([
+          'ownerId', 'businessName', 'email', 'uniqueCodeEnabled',
+          'defaultExpiryMinutes', 'balanceTotal', 'paidCount',
+          'totalPaidAmount', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'businessName', 'email', 'phone',
+          'staticQrisPayload', 'qrisMerchantName', 'qrisMerchantCity',
+          'qrisNmid', 'uniqueCodeEnabled', 'defaultExpiryMinutes',
+          'webhookUrl', 'webhookSecretPreview', 'apiKeyPrefix', 'apiKeyHash',
+          'qristaEnabled', 'qristaAutoMatch', 'qristaTokenPrefix',
+          'qristaTokenHash', 'qristaAllowedApps',
+          'balanceTotal', 'paidCount', 'totalPaidAmount',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId is string && data.ownerId == uid && data.ownerId == request.auth.uid &&
+        data.businessName is string && data.businessName.size() >= 2 && data.businessName.size() <= 100 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        isOptString(data, 'phone', 24) &&
+        isOptString(data, 'staticQrisPayload', 1024) &&
+        isOptString(data, 'qrisMerchantName', 80) &&
+        isOptString(data, 'qrisMerchantCity', 60) &&
+        isOptString(data, 'qrisNmid', 64) &&
+        data.uniqueCodeEnabled is bool &&
+        data.defaultExpiryMinutes is int && data.defaultExpiryMinutes >= 5 && data.defaultExpiryMinutes <= 120 &&
+        isOptString(data, 'webhookUrl', 500) &&
+        isOptString(data, 'webhookSecretPreview', 64) &&
+        isOptString(data, 'apiKeyPrefix', 48) &&
+        isOptString(data, 'apiKeyHash', 128) &&
+        (!('qristaEnabled' in data) || data.qristaEnabled is bool) &&
+        (!('qristaAutoMatch' in data) || data.qristaAutoMatch is bool) &&
+        isOptString(data, 'qristaTokenPrefix', 48) &&
+        isOptString(data, 'qristaTokenHash', 128) &&
+        (!('qristaAllowedApps' in data) || (
+          data.qristaAllowedApps is list &&
+          data.qristaAllowedApps.size() <= 10 &&
+          (data.qristaAllowedApps.size() == 0 || data.qristaAllowedApps[0] is string)
+        )) &&
+        data.balanceTotal is int && data.balanceTotal >= 0 && data.balanceTotal <= 100000000000 &&
+        data.paidCount is int && data.paidCount >= 0 && data.paidCount <= 10000000 &&
+        data.totalPaidAmount is int && data.totalPaidAmount >= 0 && data.totalPaidAmount <= 100000000000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDeposit(data, uid) {
+      return data.keys().hasAll([
+          'ownerId', 'invoiceId', 'customerName', 'channel',
+          'amount', 'uniqueCode', 'totalAmount', 'fee',
+          'status', 'expiresAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'invoiceId', 'externalRef', 'customerName', 'customerEmail',
+          'channel', 'amount', 'uniqueCode', 'totalAmount', 'fee', 'status',
+          'qrisDynamicPayload', 'note', 'matchedMutationId',
+          'expiresAt', 'paidAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId is string && data.ownerId == uid && data.ownerId == request.auth.uid &&
+        data.invoiceId is string && data.invoiceId.size() >= 12 && data.invoiceId.size() <= 32 &&
+        data.invoiceId.matches('^ARP-[0-9]{8}-[A-Z0-9]{4,8}$') &&
+        isOptString(data, 'externalRef', 80) &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100 &&
+        isOptString(data, 'customerEmail', 160) &&
+        data.channel in ['QRIS', 'BCA', 'MANDIRI', 'BRI', 'DANA'] &&
+        data.amount is int && data.amount >= 1000 && data.amount <= 50000000 &&
+        data.uniqueCode is int && data.uniqueCode >= 0 && data.uniqueCode <= 999 &&
+        data.totalAmount is int && data.totalAmount == data.amount + data.uniqueCode &&
+        data.fee is int && data.fee == 0 &&
+        data.status in ['pending', 'paid', 'expired', 'cancelled'] &&
+        isOptString(data, 'qrisDynamicPayload', 1024) &&
+        isOptString(data, 'note', 200) &&
+        isOptString(data, 'matchedMutationId', 128) &&
+        data.expiresAt is timestamp &&
+        isOptTimestamp(data, 'paidAt') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMutation(data, uid) {
+      return data.keys().hasAll([
+          'ownerId', 'source', 'direction', 'amount',
+          'description', 'matchStatus', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'source', 'direction', 'amount',
+          'description', 'matchStatus', 'matchedDepositId',
+          'matchedInvoiceId', 'createdAt'
+        ]) &&
+        data.ownerId is string && data.ownerId == uid && data.ownerId == request.auth.uid &&
+        data.source in ['QRIS', 'BCA', 'MANDIRI', 'BRI', 'DANA'] &&
+        data.direction in ['CR', 'DB'] &&
+        data.amount is int && data.amount >= 1 && data.amount <= 50000000 &&
+        data.description is string && data.description.size() >= 1 && data.description.size() <= 200 &&
+        data.matchStatus in ['matched', 'unmatched'] &&
+        isOptString(data, 'matchedDepositId', 128) &&
+        isOptString(data, 'matchedInvoiceId', 32) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidWebhookLog(data, uid) {
+      return data.keys().hasAll([
+          'ownerId', 'event', 'targetUrl', 'httpStatus',
+          'responseSummary', 'delivered', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'event', 'targetUrl', 'invoiceId',
+          'httpStatus', 'responseSummary', 'delivered', 'createdAt'
+        ]) &&
+        data.ownerId is string && data.ownerId == uid && data.ownerId == request.auth.uid &&
+        data.event in ['deposit.paid', 'deposit.expired', 'webhook.test'] &&
+        data.targetUrl is string && data.targetUrl.size() >= 1 && data.targetUrl.size() <= 500 &&
+        isOptString(data, 'invoiceId', 64) &&
+        data.httpStatus is int && data.httpStatus >= 0 && data.httpStatus <= 599 &&
+        data.responseSummary is string && data.responseSummary.size() <= 300 &&
+        data.delivered is bool &&
+        data.createdAt is timestamp;
+    }
+
+    // Merchant profile (strictly owner-isolated)
+    match /merchants/{uid} {
+      allow get: if isValidId(uid) && isOwner(uid);
+      allow list: if isOwner(uid) && existing().ownerId == request.auth.uid;
+
+      allow create: if isValidId(uid) &&
+        isOwner(uid) &&
+        isValidMerchant(incoming(), uid) &&
+        incoming().balanceTotal == 0 &&
+        incoming().paidCount == 0 &&
+        incoming().totalPaidAmount == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(uid) &&
+        isOwner(uid) &&
+        isValidMerchant(incoming(), uid) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          // Action: Update business profile & QRIS configuration
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'businessName', 'phone', 'staticQrisPayload', 'qrisMerchantName',
+            'qrisMerchantCity', 'qrisNmid', 'uniqueCodeEnabled',
+            'defaultExpiryMinutes', 'updatedAt'
+          ]) ||
+          // Action: Update webhook & API key configuration
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'webhookUrl', 'webhookSecretPreview', 'apiKeyPrefix', 'apiKeyHash', 'updatedAt'
+          ]) ||
+          // Action: Update Qrista auto-forwarding configuration
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'qristaEnabled', 'qristaAutoMatch', 'qristaTokenPrefix',
+            'qristaTokenHash', 'qristaAllowedApps', 'updatedAt'
+          ]) ||
+          // Action: Record settled deposit counters
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'balanceTotal', 'paidCount', 'totalPaidAmount', 'updatedAt'
+            ]) &&
+            incoming().balanceTotal >= existing().balanceTotal &&
+            incoming().paidCount == existing().paidCount + 1 &&
+            incoming().totalPaidAmount >= existing().totalPaidAmount
+          )
+        );
+
+      allow delete: if false;
+
+      // Deposit invoices subcollection
+      match /deposits/{depositId} {
+        allow get: if isValidId(uid) && isValidId(depositId) && isOwner(uid) && isParentMerchantOwner(uid);
+        allow list: if isOwner(uid) && existing().ownerId == request.auth.uid;
+
+        allow create: if isValidId(uid) &&
+          isValidId(depositId) &&
+          isOwner(uid) &&
+          isValidDeposit(incoming(), uid) &&
+          incoming().status == 'pending' &&
+          !('paidAt' in incoming()) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isParentMerchantOwner(uid);
+
+        allow update: if isValidId(uid) &&
+          isValidId(depositId) &&
+          isOwner(uid) &&
+          isValidDeposit(incoming(), uid) &&
+          existing().status == 'pending' &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().invoiceId == existing().invoiceId &&
+          incoming().amount == existing().amount &&
+          incoming().uniqueCode == existing().uniqueCode &&
+          incoming().totalAmount == existing().totalAmount &&
+          incoming().channel == existing().channel &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          isParentMerchantOwner(uid) &&
+          (
+            // Action: Mark deposit paid
+            (
+              incoming().status == 'paid' &&
+              'paidAt' in incoming() &&
+              incoming().paidAt == request.time &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'paidAt', 'matchedMutationId', 'updatedAt'
+              ])
+            ) ||
+            // Action: Expire or cancel pending deposit
+            (
+              incoming().status in ['expired', 'cancelled'] &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            )
+          );
+
+        allow delete: if false;
+      }
+
+      // Incoming mutations subcollection
+      match /mutations/{mutationId} {
+        allow get: if isValidId(uid) && isValidId(mutationId) && isOwner(uid) && isParentMerchantOwner(uid);
+        allow list: if isOwner(uid) && existing().ownerId == request.auth.uid;
+
+        allow create: if isValidId(uid) &&
+          isValidId(mutationId) &&
+          isOwner(uid) &&
+          isValidMutation(incoming(), uid) &&
+          incoming().createdAt == request.time &&
+          isParentMerchantOwner(uid);
+
+        allow update: if isValidId(uid) &&
+          isValidId(mutationId) &&
+          isOwner(uid) &&
+          isValidMutation(incoming(), uid) &&
+          existing().matchStatus == 'unmatched' &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().amount == existing().amount &&
+          incoming().source == existing().source &&
+          incoming().direction == existing().direction &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().matchStatus == 'matched' &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'matchStatus', 'matchedDepositId', 'matchedInvoiceId'
+          ]) &&
+          isParentMerchantOwner(uid);
+
+        allow delete: if false;
+      }
+
+      // Webhook callback audit logs
+      match /webhookLogs/{logId} {
+        allow get: if isValidId(uid) && isValidId(logId) && isOwner(uid) && isParentMerchantOwner(uid);
+        allow list: if isOwner(uid) && existing().ownerId == request.auth.uid;
+
+        allow create: if isValidId(uid) &&
+          isValidId(logId) &&
+          isOwner(uid) &&
+          isValidWebhookLog(incoming(), uid) &&
+          incoming().createdAt == request.time &&
+          isParentMerchantOwner(uid);
+
+        allow update: if false;
+        allow delete: if false;
+      }
+    }
+  }
+}
